@@ -1,3 +1,4 @@
+
 .onpage-seo
 __pycache__/
 *.py[cod]
@@ -5,12 +6,18 @@ __pycache__/
 .venv/
 venv/
 .env
+.env.*
+!.env.example
 dist/
+build/
 *.egg-info/
 .mypy_cache/
 playwright-report/
+test-results/
 *.db
+*.sqlite3
 report.json
+python_report.json
 ai_report.json
 competitor_report.json
 raw_crawl.json
