@@ -10,6 +10,20 @@ from onpage_seo.config import load_settings
 from onpage_seo.dashboard_auth import dashboard_credentials_configured, verify_dashboard_login
 from onpage_seo.storage import open_store
 from onpage_seo.trends import detect_regressions
+from datetime import datetime
+
+
+def _format_timestamp(value):
+    if not value:
+        return "—"
+
+    try:
+        dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        if dt.tzinfo:
+            dt = dt.astimezone()
+        return dt.strftime("%d %b %Y, %I:%M %p")
+    except (ValueError, TypeError):
+        return str(value)
 
 
 def _require_login() -> bool:
@@ -22,7 +36,7 @@ def _require_login() -> bool:
         st.stop()
         return False
 
-    st.title("On-page SEO dashboard")
+    st.title("SEO Intelligence Platform")
     st.caption("Sign in required")
     username = st.text_input("Username")
     password = st.text_input("Password", type="password")
@@ -43,7 +57,12 @@ def main() -> None:
     store = open_store(settings.database_url)
     drop_points = int(os.environ.get("ONPAGE_SEO_REGRESSION_POINTS", "5"))
 
-    st.title("On-page SEO trends")
+    st.title("SEO Intelligence Dashboard")
+    st.caption(
+        "Monitor website SEO performance, track ranking signals, "
+        "identify regressions, and manage optimization suggestions."
+    )
+    st.divider()
     if not settings.database_url:
         st.warning(
             "DATABASE_URL is not set — using in-memory store for this process "
@@ -52,6 +71,33 @@ def main() -> None:
 
     urls = store.list_urls(limit=200)
     jobs = store.list_recent_jobs(limit=15)
+
+    completed_jobs = sum(job.status == "completed" for job in jobs)
+    failed_jobs = sum(job.status == "failed" for job in jobs)
+
+    latest_score = None
+
+    for url in urls:
+        history = store.url_score_history(url, limit=1)
+        if history:
+            score = history[0].get("overall_score")
+            if score is not None:
+                latest_score = score
+                break
+
+    st.subheader("Performance Overview")
+
+    k1, k2, k3, k4 = st.columns(4)
+
+    k1.metric("Tracked URLs", len(urls))
+    k2.metric("Recent Jobs", len(jobs))
+    k3.metric("Completed Jobs", completed_jobs)
+    k4.metric(
+        "Latest SEO Score",
+        f"{latest_score:.0f}/100" if latest_score is not None else "N/A",
+    )
+
+    st.divider()
 
     col_a, col_b = st.columns(2)
     with col_a:
@@ -64,7 +110,7 @@ def main() -> None:
                     {
                         "job_id": job.id,
                         "status": job.status,
-                        "created_at": job.created_at,
+                        "created_at": _format_timestamp(job.created_at),
                         "rules_version": job.rules_version,
                     }
                     for job in jobs
@@ -81,10 +127,12 @@ def main() -> None:
             if result and result.get("regressed"):
                 regressions.append({"url": url, **result})
         if regressions:
-            st.error(f"{len(regressions)} URL(s) dropped ≥ {drop_points} points")
+            st.error(
+                f"{len(regressions)} URL(s) dropped ≥ {drop_points} points")
             st.dataframe(regressions, use_container_width=True)
         else:
-            st.success(f"No regressions (≥ {drop_points} point drops) detected")
+            st.success(
+                f"No regressions (≥ {drop_points} point drops) detected")
 
     st.subheader("URL history")
     if not urls:
@@ -108,7 +156,8 @@ def main() -> None:
         )
 
     chart_rows = [
-        {"created_at": row["created_at"], "overall_score": row["overall_score"]}
+        {"created_at": _format_timestamp(row["created_at"]),
+            "overall_score": row["overall_score"]}
         for row in history
     ]
     if chart_rows:
@@ -116,7 +165,7 @@ def main() -> None:
         st.dataframe(
             [
                 {
-                    "created_at": row["created_at"],
+                    "created_at": _format_timestamp(row["created_at"]),
                     "job_id": row["job_id"],
                     "score": row["overall_score"],
                     "failed_checks": ", ".join(row.get("failed_checks") or []),
@@ -132,7 +181,8 @@ def main() -> None:
     st.caption(f"Pending: {len(pending)} · Approved: {len(approved)}")
     from onpage_seo.cms import apply_suggestion, approve_suggestion, reject_suggestion
 
-    actor = st.text_input("Actor", value=st.session_state.get("dash_user") or "dashboard")
+    actor = st.text_input(
+        "Actor", value=st.session_state.get("dash_user") or "dashboard")
 
     if pending:
         st.dataframe(
@@ -161,13 +211,15 @@ def main() -> None:
                 st.error(str(exc))
         if c2.button("Reject"):
             try:
-                reject_suggestion(store, int(pending_id), actor=actor, reason="dashboard reject")
+                reject_suggestion(store, int(pending_id),
+                                  actor=actor, reason="dashboard reject")
                 st.success(f"Rejected #{pending_id}")
                 st.rerun()
             except ValueError as exc:
                 st.error(str(exc))
     else:
-        st.info("No pending suggestions. LLM-accepted drafts appear here after jobs run.")
+        st.info(
+            "No pending suggestions. LLM-accepted drafts appear here after jobs run.")
 
     if approved:
         st.markdown("**Approved (apply)**")
@@ -202,11 +254,11 @@ def main() -> None:
                 if result.get("error"):
                     st.error(result["error"])
                 else:
-                    st.success("Apply recorded" + (" (dry-run)" if dry else ""))
+                    st.success("Apply recorded" +
+                               (" (dry-run)" if dry else ""))
                 st.json(result)
             except ValueError as exc:
                 st.error(str(exc))
-
 
     if st.button("Sign out"):
         st.session_state.authenticated = False
