@@ -63,6 +63,9 @@ class LlmClient:
         if "ollama" not in self.base_url.lower():
             payload["response_format"] = {"type": "json_object"}
 
+        if self.model.startswith("openai/gpt-oss-"):
+            payload["reasoning_format"] = "hidden"
+
         response = self._post(url, headers, payload)
         if response.status_code == 429:
             time.sleep(1.0)
@@ -78,6 +81,7 @@ class LlmClient:
 
             raise RuntimeError(
                 f"LLM HTTP {response.status_code}: {error_detail}"
+
             )
         content = response.json()["choices"][0]["message"]["content"].strip()
         return json.loads(_strip_markdown_fence(content))
