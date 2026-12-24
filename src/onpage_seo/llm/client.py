@@ -69,7 +69,16 @@ class LlmClient:
             response = self._post(url, headers, payload)
         if response.status_code == 429:
             raise RuntimeError("LLM rate limited (429)")
-        response.raise_for_status()
+
+        if not response.ok:
+            try:
+                error_detail = response.json()
+            except ValueError:
+                error_detail = response.text[:1000]
+
+            raise RuntimeError(
+                f"LLM HTTP {response.status_code}: {error_detail}"
+            )
         content = response.json()["choices"][0]["message"]["content"].strip()
         return json.loads(_strip_markdown_fence(content))
 
