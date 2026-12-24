@@ -75,15 +75,24 @@ def main() -> None:
     completed_jobs = sum(job.status == "completed" for job in jobs)
     failed_jobs = sum(job.status == "failed" for job in jobs)
 
-    latest_score = None
+    latest_record = None
 
     for url in urls:
-        history = store.url_score_history(url, limit=1)
+        history = store.url_score_history(url, limit=50)
         if history:
-            score = history[0].get("overall_score")
-            if score is not None:
-                latest_score = score
-                break
+            candidate = history[-1]
+            if (
+                latest_record is None
+                or str(candidate.get("created_at") or "")
+                > str(latest_record.get("created_at") or "")
+            ):
+                latest_record = candidate
+
+    latest_score = (
+        latest_record.get("overall_score")
+        if latest_record
+        else None
+    )
 
     st.subheader("Performance Overview")
 
