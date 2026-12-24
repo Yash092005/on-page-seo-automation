@@ -54,17 +54,18 @@ class LlmClient:
         payload: dict[str, Any] = {
             "model": self.model,
             "temperature": 0.2,
-            "max_tokens": self.max_tokens,
+            "max_completion_tokens": 2000,
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
             ],
         }
-        if "ollama" not in self.base_url.lower():
-            payload["response_format"] = {"type": "json_object"}
 
         if self.model.startswith("openai/gpt-oss-"):
-            payload["reasoning_format"] = "hidden"
+            payload["reasoning_effort"] = "low"
+
+        if "ollama" not in self.base_url.lower():
+            payload["response_format"] = {"type": "json_object"}
 
         response = self._post(url, headers, payload)
         if response.status_code == 429:
