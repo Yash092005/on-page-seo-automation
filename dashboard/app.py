@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import os
+import json
+import urllib.request
+import urllib.error
 
 import streamlit as st
 
@@ -63,6 +66,104 @@ def main() -> None:
         "identify regressions, and manage optimization suggestions."
     )
     st.divider()
+
+    # Run a new SEO audit through the backend API
+    st.subheader("Run New SEO Audit")
+    st.caption("Enter a client website URL to start a fresh SEO audit.")
+
+    api_url = os.environ.get("ONPAGE_SEO_API_URL", "").rstrip("/")
+    api_token = os.environ.get("ONPAGE_SEO_API_TOKEN", "")
+
+    with st.form("run_seo_audit_form"):
+        target_url = st.text_input(
+            "Website URL",
+            placeholder="https://example.com"
+        )
+        max_pages = st.number_input(
+            "Maximum pages to crawl",
+            min_value=1,
+            max_value=50,
+            value=5,
+            step=1
+        )
+        start_audit = st.form_submit_button(
+            "Start SEO Audit",
+            type="primary"
+        )
+
+    if start_audit:
+        if not api_url or not api_token:
+            st.error(
+                "Audit API is not configured. Please contact the administrator.")
+        elif not target_url.strip():
+            st.warning("Please enter a website URL.")
+        else:
+            try:
+                payload = {
+                    "urls": [target_url.strip()],
+                    "max_pages": int(max_pages),
+                    "render_mode": "auto",
+                    "ignore_robots": False,
+                    "fail_fast": False,
+                    "reuse_completed": False,
+                    "sync": False,
+                }
+                request = urllib.request.Request(
+                    f"{api_url}/jobs",
+                    data=json.dumps(payload).encode("utf-8"),
+                    headers={
+                        "Authorization": f"Bearer {api_token}",
+                        "Content-Type": "application/json",
+                    },
+                    method="POST",
+                )
+                with urllib.request.urlopen(request, timeout=30) as response:
+                    result = json.loads(response.read().decode("utf-8"))
+
+                st.session_state["active_seo_job_id"] = result["job_id"]
+                st.success("SEO audit queued successfully!")
+                st.info(f"Job ID: {result['job_id']}")
+
+            except Exception as exc:
+                st.error(f"Could not start audit: {exc}")
+
+    active_job_id = st.session_state.get("active_seo_job_id")
+
+    if active_job_id:
+        st.divider()
+        st.write("**Latest Audit Status**")
+        st.code(active_job_id)
+
+        if st.button("Check Audit Status"):
+            try:
+                request = urllib.request.Request(
+                    f"{api_url}/jobs/{active_job_id}",
+                    headers={"Authorization": f"Bearer {api_token}"},
+                    method="GET",
+                )
+                with urllib.request.urlopen(request, timeout=30) as response:
+                    job = json.loads(response.read().decode("utf-8"))
+
+                status = job.get("status", "unknown")
+                st.write(f"Status: **{status.upper()}**")
+
+                if status == "completed":
+                    st.success(
+                        "Audit completed! Results are available in URL History.")
+                    if job.get("summary"):
+                        st.json(job["summary"])
+                elif status == "failed":
+                    st.error("Audit failed. Check the job details.")
+                    if job.get("summary"):
+                        st.json(job["summary"])
+                else:
+                    st.info("Audit is still processing. Check again shortly.")
+
+            except Exception as exc:
+                st.error(f"Could not fetch audit status: {exc}")
+
+    st.divider()
+
     if not settings.database_url:
         st.warning(
             "DATABASE_URL is not set — using in-memory store for this process "
